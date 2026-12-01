@@ -11,7 +11,9 @@ fi
 
 exec 2>&1
 
-KEYSTORE="${KEYSTORE:-$HOME/.android/xjfront-debug.keystore}"
+KEYSTORE="${KEYSTORE:-$HOME/.android/gamebox-debug.keystore}"
+KEY_ALIAS="${KEY_ALIAS:-gamebox}"
+KEY_PASS="${KEY_PASS:-android}"
 BASE_APK="$(mise where http:fennec-base)/fennec-47.0.multi.android-arm.apk"
 
 [ -f "$BASE_APK" ] || { echo "FATAL: missing $BASE_APK (run: mise install)" >&2; exit 1; }
@@ -43,11 +45,12 @@ echo "--- zipalign + apksigner"
 zipalign -f -p 4 build/unsigned.apk build/aligned.apk
 if [ ! -f "$KEYSTORE" ]; then
     mkdir -p "$(dirname "$KEYSTORE")"
-    keytool -genkeypair -keystore "$KEYSTORE" -storepass android \
-        -keypass android -alias xjfront -keyalg RSA -keysize 2048 -validity 36500 \
+    keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEY_PASS" \
+        -keypass "$KEY_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 36500 \
         -dname "CN=GameBox Flash Runtime" 2>/dev/null
 fi
-apksigner sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
+apksigner sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
+    --ks-pass "pass:$KEY_PASS" --key-pass "pass:$KEY_PASS" \
     --v1-signing-enabled true --v2-signing-enabled true \
     --out out/runtime.apk build/aligned.apk
 apksigner verify --print-certs out/runtime.apk | head -3

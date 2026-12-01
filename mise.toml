@@ -4,7 +4,7 @@ lockfile = true
 [env]
 ANDROID_COMPILE_SDK = "35"
 ANDROID_MIN_API = "19"
-ADB_SERIAL = "10.0.0.210:5555"
+# Override ADB_SERIAL / SWF in ignored mise.local.toml for device testing.
 
 [tools]
 java = "27"

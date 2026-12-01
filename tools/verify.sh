@@ -6,11 +6,24 @@ if ! command -v adb >/dev/null 2>&1; then
   exec mise exec -- "$0" "$@"
 fi
 
-ADB="${ADB:-adb -s ${ADB_SERIAL:-10.0.0.210:5555}}"
+if [[ -z "${ADB:-}" ]]; then
+  if [[ -n "${ADB_SERIAL:-}" ]]; then
+    ADB="adb -s $ADB_SERIAL"
+  else
+    ADB="adb"
+  fi
+fi
+
 PKG="com.gamebox.runtime.flash"
-SWF="${SWF:-file:///mnt/sdcard/Games/FLASH/SMJE-YZ6G-HQA2.swf}"
+SWF="${SWF:-}"
+GAME_ID="${GAME_ID:-FLASH/smoke-test}"
 KEY="${1:-4}"          # 4=BACK, 82=MENU, 110=GUIDE, "none"=no key
 WAIT_START="${2:-6}"   # seconds to wait before sending key
+
+if [[ -z "$SWF" ]]; then
+  echo "Usage: SWF=file:///sdcard/path/to/game.swf [ADB_SERIAL=<serial>] ./tools/verify.sh [KEY] [WAIT_SEC]" >&2
+  exit 2
+fi
 
 echo "=== [repro] 1. Force-stopping $PKG and clearing logcat ==="
 $ADB shell am force-stop "$PKG"
@@ -23,7 +36,7 @@ $ADB shell am start \
   -n "$PKG/$PKG.App" \
   --ei gb.schema 1 \
   --es gb.session s-repro-1 \
-  --es gb.gameid FLASH/SMJE-YZ6G-HQA2 \
+  --es gb.gameid "$GAME_ID" \
   --eia gb.keymap 0,19,51,0,21,29,0,22,32
 
 echo "=== [repro] 3. Waiting ${WAIT_START}s for Gecko + SWF to load ==="
@@ -41,7 +54,7 @@ fi
 POST_RESUMED="$($ADB shell dumpsys activity activities | grep -m1 'mResumedActivity:' || true)"
 echo "Post-key resumed: $POST_RESUMED"
 
-CRASH_LOG="$($ADB logcat -d -v time | grep -v 'HMW' | grep -E 'KeymapRouter|CrashReporter|reportCrash|GeckoCrashHandler|Fatal|libc|has died' || true)"
+CRASH_LOG="$($ADB logcat -d -v time | grep -v 'HMW' | grep -E 'KeymapRouter|InputSession|SlotTable|HostProtocol|CrashReporter|reportCrash|GeckoCrashHandler|Fatal|libc|has died' || true)"
 echo "=== [repro] Filtered logcat ==="
 echo "$CRASH_LOG"
 
