@@ -35,6 +35,10 @@ run = "./build.sh"
 description = "Unpack base APK cleanly and build out/runtime.apk"
 run = "./build.sh -f"
 
+[tasks.test]
+description = "Run offline pure-Java unit tests and patch syntax checks"
+run = "./tools/test.sh"
+
 [tasks.verify]
 description = "Run device key/crash regression on ADB_SERIAL"
 run = "./tools/verify.sh"

@@ -16,11 +16,14 @@ mise run build:clean
 # 3. 增量构建（已有 build/fennec 时直接重编 Java 并重打补丁）
 mise run build
 
-# 4. 装包并在设备上跑按键/崩溃回归（默认设备由 ADB_SERIAL=10.0.0.210:5555 指定）
+# 4. 本地纯 JVM 单元测试 + 补丁语法校验（<1s，无需设备与 Android SDK）
+mise run test
+
+# 5. 装包并在设备上跑按键/崩溃回归（默认设备由 ADB_SERIAL=10.0.0.210:5555 指定）
 mise exec -- adb -s 10.0.0.210:5555 install -r out/runtime.apk
 mise run verify
 ```
 
 ## 目录规范
 
-详细目录约定、流水线数据流、补丁职责及 Git 边界见 [docs/structure.md](docs/structure.md)。
+详细目录约定、流水线数据流、补丁职责及 Git 边界见 [docs/structure.md](docs/structure.md)，领域术语定义见 [GLOSSARY.md](GLOSSARY.md)。

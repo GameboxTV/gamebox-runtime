@@ -2,7 +2,7 @@
 """第 5 步（hook）：把 com.gamebox.runtime.* 接进 Fennec
 
 1) 拷贝 build/smali/com/gamebox/runtime/*.smali -> build/fennec/smali/com/gamebox/runtime/
-   （包含内部类 $1/$2、HostCommands、GamepadPorts、MouseCursor 等）
+   （包含 InputSession、CursorOverlay、SlotTable、GamepadPorts、HostProtocol、HostCommands 及内部类）
 2) BrowserApp.onCreate / onNewIntent -> KeymapRouter.configure(intent)
 3) BrowserApp.dispatchKeyEvent -> 唯一按键收口：
        KeymapRouter.route(ev) 返回 null -> 直接 return true 吞掉（绝不传 null 给 super）
