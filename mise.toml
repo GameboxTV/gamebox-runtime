@@ -1,0 +1,40 @@
+[settings]
+lockfile = true
+
+[env]
+ANDROID_COMPILE_SDK = "35"
+ANDROID_MIN_API = "19"
+ADB_SERIAL = "10.0.0.210:5555"
+
+[tools]
+java = "27"
+android-sdk = "23.0"
+"aqua:iBotPeaches/Apktool" = "2.11.1"
+
+[tools."http:baksmali"]
+version = "2.5.2"
+url = "https://bitbucket.org/JesusFreke/smali/downloads/baksmali-{{ version }}.jar"
+format = "raw"
+checksum = "sha256:d3116248cce4f82ec5a31eb7f95ee75daff42ddf6eed0ab573973dc53fbad2e5"
+
+[tools."http:fennec-base"]
+version = "47.0"
+url = "https://archive.mozilla.org/pub/mobile/releases/{{ version }}/android-api-15/multi/fennec-{{ version }}.multi.android-arm.apk"
+format = "raw"
+checksum = "sha256:c438c61d3b7e5b82a61e7e4b3a439bdbfbdfd11faf00f06ec33d57fc9bd0a2b9"
+
+[tasks.java2smali]
+description = "Compile java/ sources to build/smali/ via javac + d8 + baksmali"
+run = "./tools/java2smali.sh"
+
+[tasks.build]
+description = "Build signed out/runtime.apk (incremental)"
+run = "./build.sh"
+
+[tasks."build:clean"]
+description = "Unpack base APK cleanly and build out/runtime.apk"
+run = "./build.sh -f"
+
+[tasks.verify]
+description = "Run device key/crash regression on ADB_SERIAL"
+run = "./tools/verify.sh"

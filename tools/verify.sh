@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "$0")/.."
 
-ADB="${ADB:-adb -s 10.0.0.210:5555}"
+if ! command -v adb >/dev/null 2>&1; then
+  exec mise exec -- "$0" "$@"
+fi
+
+ADB="${ADB:-adb -s ${ADB_SERIAL:-10.0.0.210:5555}}"
 PKG="com.gamebox.runtime.flash"
 SWF="${SWF:-file:///mnt/sdcard/Games/FLASH/SMJE-YZ6G-HQA2.swf}"
 KEY="${1:-4}"          # 4=BACK, 82=MENU, 110=GUIDE, "none"=no key

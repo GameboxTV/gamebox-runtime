@@ -4,24 +4,22 @@
 
 ## 快速开始
 
+工具链（JDK、`android-sdk`、`apktool`、`baksmali` 以及 Fennec 47.0 原版底包）全部由 [mise](https://mise.jdx.dev/) 在 [mise.toml](mise.toml) + [mise.lock](mise.lock) 中声明和校验，无需手工下载 jar 或维护缓存脚本。
+
 ```bash
-# 1. 检查或补全 .cache/ 里的底包与工具 jar
-./tools/fetch-deps.sh
+# 1. 安装项目工具链与底包（自动使用 mise.lock 校验）
+mise install
 
 # 2. 全量构建（解包 -> 编译 Java->smali -> 幂等打补丁 -> 回编 -> zipalign + apksigner）
-./build.sh -f
+mise run build:clean
 
-# 3. 装包并在设备上跑按键/崩溃回归（默认设备 10.0.0.210:5555）
-adb -s 10.0.0.210:5555 install -r out/runtime.apk
-./tools/verify.sh 4 6
+# 3. 增量构建（已有 build/fennec 时直接重编 Java 并重打补丁）
+mise run build
+
+# 4. 装包并在设备上跑按键/崩溃回归（默认设备由 ADB_SERIAL=10.0.0.210:5555 指定）
+mise exec -- adb -s 10.0.0.210:5555 install -r out/runtime.apk
+mise run verify
 ```
-
-## 依赖要求
-
-- JDK（提供 `javac` / `keytool`）
-- Android SDK（默认读取 `$ANDROID_SDK_ROOT` 或 `~/.local/share/mise/installs/android-sdk/latest`，使用 `platforms/android-35/android.jar`、`cmdline-tools/23.0/bin/d8`、`build-tools/35.0.0/{zipalign,apksigner,aapt}`）
-- Python 3
-- `curl`、`adb`
 
 ## 目录规范
 
