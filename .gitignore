@@ -1,0 +1,16 @@
+# 上游底包与工具链缓存（可删，运行 tools/fetch-deps.sh / build.sh 校验）
+.cache/
+
+# 解包与编译中间产物（可随时 rm -rf）
+build/
+
+# 最终打包输出
+out/
+*.apk
+*.idsig
+
+# 编辑器 / 临时文件
+.vscode/
+*.swp
+__pycache__/
+*.pyc
