@@ -9,6 +9,8 @@
        KeymapRouter.route(ev) 返回非空 -> super.dispatchKeyEvent(mapped)
 4) GeckoView.onAttachedToWindow -> KeymapRouter.attach(this)
    （登记内容视图并把焦点钉在 GeckoView 上；移除多余的 GeckoView.dispatchKeyEvent）
+5) LayerView.onGenericMotionEvent -> KeymapRouter.onStick(ev)
+   （鼠标模式下接管手柄摇杆移动光标）
 """
 import pathlib
 import shutil
@@ -18,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 FENNEC = ROOT / "build" / "fennec"
 BROWSERAPP = FENNEC / "smali" / "org" / "mozilla" / "gecko" / "BrowserApp.smali"
 GECKOVIEW = FENNEC / "smali" / "org" / "mozilla" / "gecko" / "GeckoView.smali"
+LAYERVIEW = FENNEC / "smali" / "org" / "mozilla" / "gecko" / "gfx" / "LayerView.smali"
 RUNTIME_SRC_DIR = ROOT / "build" / "smali" / "com" / "gamebox" / "runtime"
 RUNTIME_DST_DIR = FENNEC / "smali" / "com" / "gamebox" / "runtime"
 
@@ -136,3 +139,20 @@ gv = remove_method(gv, ".method public dispatchKeyEvent(Landroid/view/KeyEvent;)
 assert "Lcom/gamebox/runtime/KeymapRouter;->attach" in gv
 GECKOVIEW.write_text(gv, encoding="utf-8")
 print("OK  GeckoView.smali (%d bytes)" % len(gv))
+
+# ---------- 3. LayerView: 鼠标模式摇杆控制光标 ----------
+lv = LAYERVIEW.read_text(encoding="utf-8")
+STICK_HOOK = (
+    "\n    # GameBox runtime: 鼠标模式下接管摇杆移动光标\n"
+    "    invoke-static {p1}, Lcom/gamebox/runtime/KeymapRouter;->onStick(Landroid/view/MotionEvent;)Z\n"
+    "    move-result v0\n"
+    "    if-eqz v0, :gb_stick_pass\n"
+    "    const/4 v0, 0x1\n"
+    "    return v0\n"
+    "    :gb_stick_pass\n"
+)
+lv = inject_after_prologue(lv, ".method public onGenericMotionEvent(Landroid/view/MotionEvent;)Z",
+                           STICK_HOOK, "LayerView.onGenericMotionEvent -> onStick(ev)")
+assert "Lcom/gamebox/runtime/KeymapRouter;->onStick" in lv
+LAYERVIEW.write_text(lv, encoding="utf-8")
+print("OK  LayerView.smali (%d bytes)" % len(lv))

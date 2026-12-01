@@ -113,6 +113,20 @@ for s in DEAD_SERVICES:
 for r in DEAD_RECEIVERS:
     m = drop_tag(m, "receiver", r)
 
+# ---------- 5. 注册 HostCommands receiver（收宿主模式/键位/退出命令） ----------
+HOST_RECEIVER = (
+    '        <receiver android:exported="true" android:name="com.gamebox.runtime.HostCommands">\n'
+    '            <intent-filter>\n'
+    '                <action android:name="org.local.gamebox.action.RUNTIME_COMMAND"/>\n'
+    '            </intent-filter>\n'
+    '        </receiver>\n'
+)
+if 'android:name="com.gamebox.runtime.HostCommands"' in m:
+    print("  skip (already done): <receiver HostCommands>")
+else:
+    m = sub1(m, "    </application>", HOST_RECEIVER + "    </application>",
+             "register HostCommands receiver")
+
 # ---------- sanity ----------
 assert 'package="%s"' % NEW_PKG in m
 assert "sharedUserId" not in m
@@ -125,6 +139,8 @@ assert 'android:screenOrientation="sensorLandscape"' in m
 assert "@style/GameboxRuntime" in m
 assert "UpdateService" not in m and "TelemetryUploadService" not in m
 assert "FxAccountSyncService" not in m and "StumblerService" not in m
+assert 'android:name="com.gamebox.runtime.HostCommands"' in m
+assert "org.local.gamebox.action.RUNTIME_COMMAND" in m
 
 MANIFEST.write_text(m, encoding="utf-8")
 print("\nOK  %s (%d bytes)" % (MANIFEST.name, len(m)))
