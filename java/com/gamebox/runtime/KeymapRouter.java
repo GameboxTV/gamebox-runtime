@@ -55,7 +55,7 @@ public final class KeymapRouter {
 
     private static final KeymapRouter INSTANCE = new KeymapRouter();
 
-    private String mode = MODE_KEYS;
+    private String mode = MODE_MOUSE;
     private int[] keymap;
     private String session;
     private String romPath;
@@ -114,11 +114,11 @@ public final class KeymapRouter {
 
     // ------------------------------------------------------------------ 一局的开始
 
-    /** 从启动 Intent 建立一局：模式、键位、主题色、会话。每次启动都重建，没有跨局残留。 */
+    /** 从启动 Intent 建立一局：默认鼠标模式，载入键位、主题色、会话。每次启动都重建，没有跨局残留。 */
     public static void configure(Intent intent) {
         KeymapRouter s = INSTANCE;
         s.keymap = null;
-        s.mode = MODE_KEYS;
+        s.mode = MODE_MOUSE;
         s.cursorColor = DEFAULT_CURSOR_COLOR;
         s.cursorX = 640.0f;
         s.cursorY = 360.0f;
@@ -131,7 +131,6 @@ public final class KeymapRouter {
 
         s.session = intent.getStringExtra("gb.session");
         if (intent.getData() != null) s.romPath = intent.getData().getPath();
-        if (MODE_MOUSE.equals(intent.getStringExtra("gb.mode"))) s.mode = MODE_MOUSE;
         s.cursorColor = parseColor(intent.getStringExtra("gb.theme"), DEFAULT_CURSOR_COLOR);
         int[] map = intent.getIntArrayExtra("gb.keymap");
         if (map != null && map.length >= 3 && map.length % 3 == 0) s.keymap = map;

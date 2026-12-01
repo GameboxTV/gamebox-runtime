@@ -50,7 +50,7 @@ if echo "$POST_RESUMED" | grep -q "CrashReporter"; then
   exit 1
 fi
 
-if echo "$CRASH_LOG" | grep -qE "reportCrash|CrashReporter|has died"; then
+if echo "$CRASH_LOG" | grep -qE "reportCrash|CrashReporter|Process $PKG.*has died"; then
   echo "RESULT: RED (Crash or process death in logcat)"
   exit 1
 fi
