@@ -41,7 +41,7 @@ fi
 POST_RESUMED="$($ADB shell dumpsys activity activities | grep -m1 'mResumedActivity:' || true)"
 echo "Post-key resumed: $POST_RESUMED"
 
-CRASH_LOG="$($ADB logcat -d -v time | grep -v 'HMW' | grep -E 'KeymapRouter|PluginBootstrap|FlashPlugin|CrashReporter|reportCrash|GeckoCrashHandler|Fatal|libc|has died' || true)"
+CRASH_LOG="$($ADB logcat -d -v time | grep -v 'HMW' | grep -E 'KeymapRouter|CrashReporter|reportCrash|GeckoCrashHandler|Fatal|libc|has died' || true)"
 echo "=== [repro] Filtered logcat ==="
 echo "$CRASH_LOG"
 
