@@ -1,6 +1,6 @@
 # GameBox Flash Runtime
 
-> A headless, launcher-hidden Android TV runtime for Flash SWF games, built on Mozilla Fennec 47.0 with multi-player gamepad remapping, analog cursor emulation, and host IPC control.
+> A headless, single-session Flash game runtime for Android TV living-room play, built from Mozilla Fennec 47.0 through idempotent patches with multi-player gamepad remapping, analog cursor emulation, and host IPC control.
 
 [![CI](https://github.com/GameboxTV/gamebox-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/GameboxTV/gamebox-runtime/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -13,95 +13,121 @@
 
 ---
 
-## Overview & Non-Goals
+## Overview
 
-`com.gamebox.runtime.flash` packages stock Mozilla Fennec 47.0 via idempotent patches into a dedicated single-session SWF player designed for TV launchers and living-room gamepads.
+`com.gamebox.runtime.flash` is not a general-purpose web browser for everyday browsing; it is a **dedicated single-session Flash game container** launched on demand by an Android TV host launcher. At build time, the packaging pipeline takes stock Mozilla Fennec 47.0 for ARM, strips branding and home-screen launcher visibility, collapses browser toolbars and tab strips, locks landscape fullscreen display, and injects a handwritten Java input router and virtual cursor overlay into the Gecko event path. Players picking an SWF title from the launcher land straight in a fullscreen game session ready for gamepad control without ever seeing browser chrome.
 
-- **External Flash plugin required**: This repository does **not** bundle Adobe Flash Player binaries. The target device must have a compatible `com.adobe.flashplayer` package installed, such as Adobe Flash Player 11.1 `armeabi-v7a` for Android 4.x, so Fennec can discover and load it through `android.webkit.PLUGIN`.
-- **Target environment**: Built primarily for Android 4.4 `armeabi-v7a` TV boxes and set-top boxes. The patched manifest keeps `targetSdkVersion=23` from the Fennec 47.0 base APK while Adobe Flash `11.1` native `.so` libraries contain `TEXTREL` relocations; Android 4.4 loads them directly, whereas Android 6.0 and newer require lowering `targetSdkVersion` to `22` in the manifest patch if strict linker checks block loading.
-- **Explicit non-goals**: Owns only single-session SWF playback, cursor overlay rendering, and controller input translation. It does not ship game catalogs, cover artwork, per-game keymap persistence, or launcher UI.
+Four core engineering choices shape this design:
+
+- **Built on Mozilla Fennec 47.0**: Modern Android WebView and Chromium removed NPAPI support long ago and can no longer load legacy Flash plugins. Stock Fennec 47.0 for ARM still implements `android.webkit.PLUGIN` against Adobe Flash Player 11.1 for Android 4.x, preserving ActionScript compatibility while isolating each game inside a separate browser process.
+- **Checksum-verified base APK plus five idempotent patches**: Checking tens of thousands of lines of decompiled smali and upstream resources into Git obscures real changes and mixes third-party artifacts with original code. Instead, [mise.lock](mise.lock) pins the upstream Fennec 47.0 download URL and SHA256 digest, while all customizations live cleanly in handwritten Java sources under [java/com/gamebox/runtime](java/com/gamebox/runtime) and five idempotent Python scripts under [patch](patch) so every build replays cleanly from stock inputs.
+- **Dual Mouse and Keys Modes with navigation protection**: Most browser Flash games require mouse clicks on title screens, player selection, or skip buttons before keyboard or gamepad play begins. Sessions therefore boot into Mouse Mode with a centered cursor, then switch cleanly to Keys Mode on `SELECT` once gameplay starts. During play, `BACK`, `HOME`, and `APP_SWITCH` are swallowed by the runtime so TV remotes or controllers never exit to the Android home screen by accident.
+- **Pure-JVM core separated from Android views**: [InputSession.java](java/com/gamebox/runtime/InputSession.java) and [SlotTable.java](java/com/gamebox/runtime/SlotTable.java) carry zero `android.*` imports, letting mode transitions, triplet matching, and hot-plug `1P`–`4P` slot rules run in under a second on a plain local JDK and in CI without an Android SDK or physical device.
 
 ---
 
-## How It Works
+## Audience & Prerequisites
 
-The build transforms an immutable upstream APK into a focused runtime without checking vendor binaries into Git:
+This repository serves two distinct roles across host integration and runtime maintenance:
+
+| Role | Primary Focus | Reference |
+|---|---|---|
+| **Host Launcher Integrators** | Launching a session via Intent, passing `gb.keymap` and theme colors, receiving live events, and driving pause-menu commands | [docs/runtime-protocol.md](docs/runtime-protocol.md) |
+| **Runtime Maintainers & Builders** | Setting up the toolchain, modifying Java routing hooks or Python patches, running offline unit tests, and verifying on TV hardware | [docs/structure.md](docs/structure.md) |
+
+Before integrating or deploying, review these prerequisites and scope boundaries:
+
+- **External Flash plugin required**: This repository **does not bundle or distribute** Adobe Flash Player binaries. Target devices must already have a compatible `com.adobe.flashplayer` package installed, such as Adobe Flash Player 11.1 `armeabi-v7a` for Android 4.x, so Fennec can discover and mount it via `android.webkit.PLUGIN`.
+- **Target Android version**: Primarily built for Android 4.4 `armeabi-v7a` TV boxes and set-top boxes. The patched manifest keeps `targetSdkVersion=23` from stock Fennec 47.0 while Adobe Flash `11.1` native `.so` libraries carry `TEXTREL` relocations; Android 4.4 loads them directly, whereas Android 6.0 and newer require lowering `targetSdkVersion` to `22` inside [patch/02_manifest.py](patch/02_manifest.py) if strict linker checks block loading.
+- **Stateless single-session boundary**: Built around the contract of one launch per Session, the runtime owns only SWF execution, cursor rendering, and controller routing. Game libraries, cover artwork, per-game keymap storage, and launcher UI stay deliberately on the host side.
+
+---
+
+## Architecture & Input Controls
+
+At runtime, a host launcher such as `org.local.gamebox` and `com.gamebox.runtime.flash` run in separate Android processes and coordinate via explicit Intents, targeted broadcast IPC, and a transition-free pause menu:
 
 ```text
-Fennec 47.0 Base APK + java/com/gamebox/runtime/*.java + patch/01..05_*.py
-    ──▶ build.sh ──▶ out/runtime.apk
-
 Host Launcher
-    ── launch Intent: gb.schema / gb.session / gb.gameid / gb.keymap / gb.theme ──▶ KeymapRouter
-    ◀─ Broadcast IPC: RUNTIME_COMMAND & RUNTIME_EVENT ──────────────────────────┘
+  │  1. startActivity VIEW: SWF Uri + gb.schema / gb.session / gb.keymap / gb.theme
+  ▼
+com.gamebox.runtime.flash.App
+  │  2. patch/05_hooks.py wires BrowserApp / GeckoView / LayerView into KeymapRouter
+  ├──▶ Highest-priority control keys: SELECT 109 toggles mode · GUIDE 110 / MENU 82 opens pause menu · BACK/HOME/APP_SWITCH swallowed
+  ├──▶ Mouse Mode: D-pad and left stick move CursorOverlay with hover events · A left-clicks · B right-clicks
+  └──▶ Keys Mode: SlotTable maps 1P-4P hot-plug slots to gb.keymap · unmatched keys pass only D-pad, ENTER, and SPACE
+  │
+  ├──▶ Targeted broadcast RUNTIME_EVENT to host: reports gb.mode switches and gb.pad slot changes
+  ├──◀ Receives HostCommands broadcast RUNTIME_COMMAND: hot-reloads keymap · flips mode · exit terminates process
+  └──▶ GUIDE / MENU launches FlashMenuActivity without animation, carrying gb.session and gb.rom
 ```
 
-1. **Pure-JVM core**: [InputSession.java](java/com/gamebox/runtime/InputSession.java) and [SlotTable.java](java/com/gamebox/runtime/SlotTable.java) have zero Android dependencies so core state transitions and `1P`–`4P` slot assignments run as fast offline unit tests.
-2. **Idempotent patches**: Five numbered Python scripts under [patch](patch) debrand providers, strip launcher visibility, collapse browser chrome, enable NPAPI Flash preferences, and hook `BrowserApp`, `GeckoView`, and `LayerView` into [KeymapRouter.java](java/com/gamebox/runtime/KeymapRouter.java).
-3. **Theme-aware overlay**: [CursorOverlay.java](java/com/gamebox/runtime/CursorOverlay.java) renders an adaptive mouse cursor driven by D-pad or analog sticks in Mouse Mode.
+Every session starts in **Mouse Mode** with the cursor centered on screen. Hardware inputs behave as follows:
+
+| Input | Keycode | Runtime Behavior |
+|---|---|---|
+| `SELECT` | `109` | Toggles between **Mouse Mode** and **Keys Mode**, shows or hides the cursor, and emits a `mode` event to the host |
+| `GUIDE` / `MENU` | `110` / `82` | Opens the host pause menu `FlashMenuActivity` without transition animation for remapping or exit |
+| `BACK` / `HOME` / `APP_SWITCH` | `4` / `3` / `187` | Swallowed during gameplay so accidental remote or controller presses never leave the game |
+| D-pad / Left Stick | Directional keys or stick axes | Moves the cursor with a quadratic response curve in Mouse Mode; checks `gb.keymap` or passes directional keys in Keys Mode |
+| `A` / `B` | `96` / `97` | Triggers left click / right click in Mouse Mode; resolves `gb.keymap` bindings in Keys Mode |
+| `X` / `Y` / `L1` / `R1` etc. | Hardware button codes | Matches 0-based `1P`–`4P` triplets from `gb.keymap` in both modes and emits virtual keyboard events |
+
+For multi-player games, [SlotTable.java](java/com/gamebox/runtime/SlotTable.java) assigns `1P`–`4P` slots strictly to physical gamepads. Disconnecting a controller leaves active players in their existing slots rather than shifting everyone down, and reconnecting fills the lowest open slot so `2P` never turns into `1P` mid-match. Full Intent extras, broadcast schemas, and teardown timing live in [docs/runtime-protocol.md](docs/runtime-protocol.md).
 
 ---
 
-## Controls & Input Modes
+## Project Layout
 
-Every session starts in **Mouse Mode** with the cursor centered so players can immediately click Flash title screens and start buttons.
+Tool definitions, original Java sources, idempotent patches, and generated build outputs are strictly separated so intermediates never pollute tracked source directories:
 
-| Input | Keycode | Behavior |
+| Path | Git Tracked | Role & Ownership |
 |---|---|---|
-| `SELECT` | `109` | Toggle between **Mouse Mode** and **Keys Mode**, emitting a `mode` event to the host |
-| `GUIDE` / `MENU` | `110` / `82` | Open the host pause menu `FlashMenuActivity` without transition animation |
-| `BACK` / `HOME` / `APP_SWITCH` | `4` / `3` / `187` | Intercepted during gameplay to prevent accidental exits to the home launcher |
-| D-pad / Left Stick | — | Moves cursor in **Mouse Mode**; resolves `gb.keymap` or arrow passthrough in **Keys Mode** |
-| `A` / `B` | — | Left click / right click in **Mouse Mode**; evaluated through `gb.keymap` in **Keys Mode** |
-| `X` / `Y` / `L1` / `R1` | — | Evaluated against 0-based `1P`–`4P` triplets from `gb.keymap` in both modes |
-
-In **Keys Mode**, inputs match `gb.keymap` triplets first across hot-pluggable `1P`–`4P` slots; unmatched keys pass through only if they are D-pad directions, `ENTER`, or `SPACE`, while all other unbound keys are swallowed.
+| [mise.toml](mise.toml) & [mise.lock](mise.lock) | Yes | Single source of truth for toolchain and Fennec 47.0 base APK versions and checksums |
+| [java/com/gamebox/runtime](java/com/gamebox/runtime) | Yes | Handwritten Java runtime sources: `InputSession`, `SlotTable`, `CursorOverlay`, `GamepadPorts`, `HostProtocol`, `HostCommands`, and `KeymapRouter` |
+| [test](test) | Yes | Pure-JDK offline unit test suite `RuntimeTests.java` covering `SlotTable` and `InputSession` invariants |
+| [patch](patch) | Yes | Ordered idempotent Python scripts `01_debrand.py` through `05_hooks.py` operating only inside the unpacked build workspace |
+| [tools](tools) & [build.sh](build.sh) | Yes | Build and verification drivers covering `java2smali.sh`, `test.sh`, and on-device regression script `verify.sh` |
+| [docs](docs) & [GLOSSARY.md](GLOSSARY.md) | Yes | Host IPC protocol specification, build dataflow rules, and shared domain terminology |
+| `build/` & `out/runtime.apk` | No | Unpacked intermediates and signed output APK, safe to delete and regenerate via `build.sh` |
 
 ---
 
 ## Quick Start
 
-All build tools, SDK components, and the checksum-verified Fennec 47.0 base APK are managed by [mise](https://mise.jdx.dev/) through [mise.toml](mise.toml) and [mise.lock](mise.lock).
+All build tools, Android SDK components, and the checksum-verified Fennec 47.0 APK are managed by [mise](https://mise.jdx.dev/). Run the commands below in order to bootstrap tools, run tests, build the runtime APK, and verify on hardware:
 
 ```bash
-# 1. Install toolchain and Fennec 47.0 base APK verified by mise.lock
+# 1. Install the toolchain and fetch the checksum-verified Fennec 47.0 base APK
 mise install
 
-# 2. Run offline pure-JVM unit tests and Python patch syntax checks
+# 2. Run pure-JVM unit tests and Python patch syntax checks in under a second
 mise run test
 
-# 3. Run clean full build: unpack -> java2smali -> patch -> rebuild -> zipalign & apksigner
+# 3. Clean full build: unpack -> compile Java to smali -> apply patches 01-05 -> rebuild -> zipalign & sign
 mise run build:clean
 
-# 4. Run incremental build when build/fennec already exists
+# 4. Incremental build reusing existing build/fennec intermediates
 mise run build
 
-# 5. Deploy to an Android device and run live input/crash regression
+# 5. Install on an Android TV device and run live input/crash regression against a test SWF
 export ADB_SERIAL=<device-ip-or-serial>
 mise exec -- adb -s "$ADB_SERIAL" install -r out/runtime.apk
 SWF=file:///sdcard/path/to/game.swf mise run verify
 ```
 
-> Store local `ADB_SERIAL`, `SWF`, or release `KEYSTORE` settings in a gitignored `mise.local.toml` file to keep tracked configuration clean.
+> Put personal `ADB_SERIAL`, `SWF`, or release `KEYSTORE` overrides in a gitignored `mise.local.toml` file instead of modifying tracked project configuration.
 
 ---
 
-## Documentation & Layout
+## Documentation & Licensing
 
-| Path | Purpose |
-|---|---|
-| [docs/runtime-protocol.md](docs/runtime-protocol.md) | Launch extras, 0-based `gb.keymap` triplets, `RUNTIME_COMMAND` and `RUNTIME_EVENT` IPC contract |
-| [docs/structure.md](docs/structure.md) | Directory boundaries, toolchain versions, build dataflow, and patch order |
-| [GLOSSARY.md](GLOSSARY.md) | Canonical domain terminology shared across host and runtime |
-| [java/com/gamebox/runtime](java/com/gamebox/runtime) | Java runtime sources covering session state, slot table, cursor overlay, and IPC |
-| [patch](patch) | Ordered idempotent Python patches `01_debrand.py` through `05_hooks.py` |
-| [test](test) | Offline JDK unit test suite `RuntimeTests.java` |
-| [tools](tools) | Build and verification scripts `java2smali.sh`, `test.sh`, and `verify.sh` |
+- Host protocol, Intent extras, and broadcast events: [docs/runtime-protocol.md](docs/runtime-protocol.md)
+- Directory layout, patch sequence, and build dataflow: [docs/structure.md](docs/structure.md)
+- Shared domain glossary across host and runtime: [GLOSSARY.md](GLOSSARY.md)
 
----
+Licensing and third-party boundaries:
 
-## License & Third-Party Notices
-
-- Original Java runtime source code, build scripts, and idempotent patches in this repository are released under the [MIT License](LICENSE).
-- The Mozilla Fennec 47.0 base APK fetched at build time is governed by the Mozilla Public License 2.0.
-- The external Adobe Flash Player APK required on target devices at runtime belongs to Adobe; this repository neither hosts nor distributes it.
+- Original Java runtime sources, build scripts, and idempotent patches in this repository are licensed under the [MIT License](LICENSE).
+- The Mozilla Fennec 47.0 base APK downloaded at build time is governed by the Mozilla Public License 2.0.
+- The external Adobe Flash Player APK installed on target devices remains the property of Adobe; this repository neither hosts nor redistributes it.
