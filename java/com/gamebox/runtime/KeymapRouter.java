@@ -16,9 +16,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.PopupWindow;
 
-import java.util.ArrayList;
-import java.util.Collections;
-
 /**
  * 一局游戏的全部输入状态。**这是运行时唯一的输入 module**。
  *
@@ -55,6 +52,7 @@ public final class KeymapRouter {
 
     private static final KeymapRouter INSTANCE = new KeymapRouter();
 
+    private final GamepadPorts ports = new GamepadPorts();
     private String mode = MODE_MOUSE;
     private int[] keymap;
     private String session;
@@ -146,9 +144,22 @@ public final class KeymapRouter {
         return route(ev);
     }
 
-    /** 内容视图登记（GeckoView attach 时），把焦点收归内容视图并按当前模式同步光标。 */
+    /** 内容视图登记（GeckoView attach 时），把焦点收归内容视图、绑定热插拔监听并同步光标。 */
     public static void attach(final View v) {
         INSTANCE.content = v;
+        if (v != null) {
+            INSTANCE.ports.attach(v.getContext(), new GamepadPorts.Listener() {
+                @Override public void onConnected(int player, int deviceId, String name) {
+                    notifyHost("pad", "gb.pad", (player + 1) + "P 手柄已连接");
+                }
+
+                @Override public void onDisconnected(int player, int deviceId) {
+                    INSTANCE.axisX = 0.0f;
+                    INSTANCE.axisY = 0.0f;
+                    notifyHost("pad", "gb.pad", (player + 1) + "P 手柄已断开");
+                }
+            });
+        }
         grabFocus(v);
         if (v != null && MODE_MOUSE.equals(INSTANCE.mode)) {
             v.post(new Runnable() {
@@ -251,28 +262,9 @@ public final class KeymapRouter {
         return -1;
     }
 
-    /** 玩家号 = 真实手柄设备按 deviceId 升序的下标（第 0 支 = 1P），排除键盘型遥控器。 */
+    /** 玩家号由 {@link GamepadPorts} 热插拔槽位管理（第 0 槽 = 1P，非手柄设备归 1P 不占槽）。 */
     static int portOf(int deviceId) {
-        try {
-            int[] ids = InputDevice.getDeviceIds();
-            ArrayList<Integer> pads = new ArrayList<>(ids.length);
-            for (int id : ids) {
-                InputDevice d = InputDevice.getDevice(id);
-                if (d == null) continue;
-                int src = d.getSources();
-                boolean hasStick = (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-                boolean isPad = (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                        && d.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC;
-                if (hasStick || isPad) {
-                    pads.add(id);
-                }
-            }
-            Collections.sort(pads);
-            int idx = pads.indexOf(deviceId);
-            return idx < 0 ? 0 : idx;
-        } catch (Throwable t) {
-            return 0;
-        }
+        return INSTANCE.ports.portOf(deviceId);
     }
 
     // ------------------------------------------------------------------ 鼠标层
@@ -537,6 +529,7 @@ public final class KeymapRouter {
     }
 
     private static void exit() {
+        INSTANCE.ports.detach();
         showCursor(false);
         View v = INSTANCE.content;
         if (v == null) return;
