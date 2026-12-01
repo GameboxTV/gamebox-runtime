@@ -68,9 +68,25 @@ public final class KeymapRouter {
         return route(ev);
     }
 
-    /** 内容视图登记（GeckoView attach 时）。 */
+    /** 内容视图登记（GeckoView attach 时），并把焦点收归内容视图。 */
     public static void attach(View v) {
         INSTANCE.content = v;
+        grabFocus(v);
+    }
+
+    private static void grabFocus(final View v) {
+        if (v == null) return;
+        v.setFocusable(true);
+        v.setFocusableInTouchMode(true);
+        v.requestFocus();
+        Runnable retry = new Runnable() {
+            @Override public void run() {
+                v.requestFocus();
+            }
+        };
+        v.post(retry);
+        v.postDelayed(retry, 1500L);
+        v.postDelayed(retry, 4000L);
     }
 
     // ------------------------------------------------------------------ 收口
