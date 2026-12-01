@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -46,12 +47,11 @@ public final class KeymapRouter {
 
     private static final int DEFAULT_CURSOR_COLOR = 0xFFF5A623; // 对齐 GameBox 默认 amber 主题
     private static final int CURSOR_STROKE_COLOR = 0xCC202020;
-    private static final int CURSOR_STEP = 40;
+    private static final int CURSOR_STEP_TAP = 12;
+    private static final int CURSOR_STEP_MAX = 28;
     private static final long CLICK_HOLD_MS = 60L;
-    private static final float STICK_DEADZONE = 0.15f;
-    private static final float STICK_MAX_SPEED = 1500.0f;
-    private static final float STICK_FRICTION = 0.82f;
-    private static final float STICK_STOP = 30.0f;
+    private static final float STICK_DEADZONE = 0.20f;
+    private static final float STICK_MAX_SPEED = 520.0f;
 
     private static final KeymapRouter INSTANCE = new KeymapRouter();
 
@@ -89,10 +89,6 @@ public final class KeymapRouter {
             float vx = stickCurve(axisX) * STICK_MAX_SPEED;
             float vy = stickCurve(axisY) * STICK_MAX_SPEED;
             boolean active = vx != 0.0f || vy != 0.0f;
-            if (!active) {
-                vx = Math.abs(velX * STICK_FRICTION) < STICK_STOP ? 0.0f : velX * STICK_FRICTION;
-                vy = Math.abs(velY * STICK_FRICTION) < STICK_STOP ? 0.0f : velY * STICK_FRICTION;
-            }
             velX = vx;
             velY = vy;
 
@@ -100,7 +96,7 @@ public final class KeymapRouter {
             int dy = Math.round(vy * dt);
             if (dx != 0 || dy != 0) moveCursor(dx, dy);
 
-            if (active || vx != 0.0f || vy != 0.0f) {
+            if (active) {
                 v.postOnAnimation(this);
             } else {
                 animating = false;
@@ -235,11 +231,12 @@ public final class KeymapRouter {
         }
     }
 
-    /** 用原事件的全部字段造一个新事件，只换 keyCode（scanCode/deviceId/source 都要带上）。 */
+    /** 构造标准虚拟键盘事件（保留时间戳与修饰键，确保字符映射可用且不被手柄逻辑二次拦截）。 */
     private static KeyEvent withKey(KeyEvent ev, int keyCode) {
         return new KeyEvent(ev.getDownTime(), ev.getEventTime(), ev.getAction(), keyCode,
-                ev.getRepeatCount(), ev.getMetaState(), ev.getDeviceId(), ev.getScanCode(),
-                ev.getFlags(), ev.getSource());
+                ev.getRepeatCount(), ev.getMetaState(),
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                ev.getFlags(), InputDevice.SOURCE_KEYBOARD);
     }
 
     // ------------------------------------------------------------------ 键位表
@@ -254,7 +251,7 @@ public final class KeymapRouter {
         return -1;
     }
 
-    /** 玩家号 = 手柄类设备按 deviceId 升序的下标（第 0 支 = 1P）。 */
+    /** 玩家号 = 真实手柄设备按 deviceId 升序的下标（第 0 支 = 1P），排除键盘型遥控器。 */
     static int portOf(int deviceId) {
         try {
             int[] ids = InputDevice.getDeviceIds();
@@ -263,7 +260,10 @@ public final class KeymapRouter {
                 InputDevice d = InputDevice.getDevice(id);
                 if (d == null) continue;
                 int src = d.getSources();
-                if ((src & InputDevice.SOURCE_JOYSTICK) != 0 || (src & InputDevice.SOURCE_GAMEPAD) != 0) {
+                boolean hasStick = (src & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
+                boolean isPad = (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                        && d.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+                if (hasStick || isPad) {
                     pads.add(id);
                 }
             }
@@ -283,22 +283,23 @@ public final class KeymapRouter {
                 || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
     }
 
-    /** A = 左键，B = 右键，方向键 = 移光标。 */
+    /** A = 左键，B = 右键，方向键 = 移光标（点按精细，长按温和加速）。 */
     private static boolean handleMouse(KeyEvent ev) {
         final int code = ev.getKeyCode();
         final boolean down = ev.getAction() == KeyEvent.ACTION_DOWN;
+        final int step = Math.min(CURSOR_STEP_MAX, CURSOR_STEP_TAP + ev.getRepeatCount() * 2);
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (down) moveCursor(-CURSOR_STEP, 0);
+                if (down) moveCursor(-step, 0);
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (down) moveCursor(CURSOR_STEP, 0);
+                if (down) moveCursor(step, 0);
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (down) moveCursor(0, -CURSOR_STEP);
+                if (down) moveCursor(0, -step);
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (down) moveCursor(0, CURSOR_STEP);
+                if (down) moveCursor(0, step);
                 return true;
             case KeyEvent.KEYCODE_BUTTON_A:
                 if (down) click(false);
@@ -315,7 +316,8 @@ public final class KeymapRouter {
     public static boolean onStick(MotionEvent ev) {
         if (ev == null || !MODE_MOUSE.equals(INSTANCE.mode)) return false;
         int src = ev.getSource();
-        if ((src & InputDevice.SOURCE_JOYSTICK) == 0 && (src & InputDevice.SOURCE_GAMEPAD) == 0) {
+        if ((src & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK
+                && (src & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD) {
             return false; // 放行 SOURCE_MOUSE 等自身合成的悬停事件
         }
         float x = ev.getAxisValue(MotionEvent.AXIS_X);
