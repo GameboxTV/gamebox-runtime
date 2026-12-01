@@ -136,7 +136,7 @@ public final class RuntimeTests {
                 InputSession.parseColor("bad", InputSession.DEFAULT_CURSOR_COLOR), "invalid color fallback");
 
         InputSession s = new InputSession();
-        s.configure("sess-1", "file:///a.swf", "#E57373", new int[]{1, 96, 38}, 1920, 1080);
+        s.configure("sess-1", "file:///a.swf", "#E57373", new int[]{0, 96, 38}, 1920, 1080);
         assertTrue(s.isMouseMode(), "launch defaults to mouse mode");
         assertTrue("sess-1".equals(s.sessionId()), "session id set");
         assertTrue("file:///a.swf".equals(s.romUri()), "rom uri set");
@@ -147,31 +147,31 @@ public final class RuntimeTests {
 
     private static void testInputSessionControlAndMouseKeys() {
         InputSession s = new InputSession();
-        // Map P1 X (99) -> U (49)
-        s.configure("s1", "rom", null, new int[]{1, 99, 49}, 1280, 720);
+        // Map 1P (player=0) X (99) -> U (49)
+        s.configure("s1", "rom", null, new int[]{0, 99, 49}, 1280, 720);
 
         // GUIDE / MENU
-        assertTrue(s.handleKey(1, InputSession.KEY_BUTTON_MODE, true, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_BUTTON_MODE, true, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.OPEN_MENU, "GUIDE opens menu on down");
-        assertTrue(s.handleKey(1, InputSession.KEY_BUTTON_MODE, false, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_BUTTON_MODE, false, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.SWALLOW, "GUIDE swallowed on up");
-        assertTrue(s.handleKey(1, InputSession.KEY_MENU, true, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_MENU, true, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.OPEN_MENU, "MENU opens menu on down");
 
         // System keys swallowed
-        assertTrue(s.handleKey(1, InputSession.KEY_BACK, true, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_BACK, true, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.SWALLOW, "BACK swallowed");
-        assertTrue(s.handleKey(1, InputSession.KEY_HOME, true, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_HOME, true, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.SWALLOW, "HOME swallowed");
-        assertTrue(s.handleKey(1, InputSession.KEY_APP_SWITCH, true, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_APP_SWITCH, true, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.SWALLOW, "APP_SWITCH swallowed");
 
         // Mouse DPAD steps + acceleration + clamping
-        InputSession.KeyDecision d1 = s.handleKey(1, InputSession.KEY_DPAD_RIGHT, true, 0, 1280, 720);
+        InputSession.KeyDecision d1 = s.handleKey(0, InputSession.KEY_DPAD_RIGHT, true, 0, 1280, 720);
         assertTrue(d1.kind == InputSession.KeyDecision.Kind.CURSOR_MOVE, "DPAD right moves cursor");
         assertFloatEq(652f, d1.cursorX, "tap step is +12");
 
-        InputSession.KeyDecision d2 = s.handleKey(1, InputSession.KEY_DPAD_RIGHT, true, 20, 1280, 720);
+        InputSession.KeyDecision d2 = s.handleKey(0, InputSession.KEY_DPAD_RIGHT, true, 20, 1280, 720);
         assertFloatEq(680f, d2.cursorX, "repeat step capped at +28");
 
         s.moveCursor(2000f, -2000f, 1280, 720);
@@ -179,20 +179,20 @@ public final class RuntimeTests {
         assertFloatEq(0f, s.cursorY(), "cursor Y clamped to 0");
 
         // Mouse A / B clicks
-        InputSession.KeyDecision aDown = s.handleKey(1, InputSession.KEY_BUTTON_A, true, 0, 1280, 720);
+        InputSession.KeyDecision aDown = s.handleKey(0, InputSession.KEY_BUTTON_A, true, 0, 1280, 720);
         assertTrue(aDown.kind == InputSession.KeyDecision.Kind.MOUSE_CLICK && !aDown.rightClick, "A -> left click");
-        InputSession.KeyDecision bDown = s.handleKey(1, InputSession.KEY_BUTTON_B, true, 0, 1280, 720);
+        InputSession.KeyDecision bDown = s.handleKey(0, InputSession.KEY_BUTTON_B, true, 0, 1280, 720);
         assertTrue(bDown.kind == InputSession.KeyDecision.Kind.MOUSE_CLICK && bDown.rightClick, "B -> right click");
-        assertTrue(s.handleKey(1, InputSession.KEY_BUTTON_A, false, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_BUTTON_A, false, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.SWALLOW, "A up swallowed");
 
         // Mapped non-mouse gamepad key (X=99) still remaps in mouse mode
-        InputSession.KeyDecision xMapped = s.handleKey(1, 99, true, 0, 1280, 720);
+        InputSession.KeyDecision xMapped = s.handleKey(0, 99, true, 0, 1280, 720);
         assertTrue(xMapped.kind == InputSession.KeyDecision.Kind.DISPATCH_KEY
                 && xMapped.virtualKeyboard && xMapped.keyCode == 49, "mapped X passes in mouse mode");
 
         // SELECT toggles mouse <-> keys
-        assertTrue(s.handleKey(1, InputSession.KEY_BUTTON_SELECT, true, 0, 1280, 720).kind
+        assertTrue(s.handleKey(0, InputSession.KEY_BUTTON_SELECT, true, 0, 1280, 720).kind
                 == InputSession.KeyDecision.Kind.TOGGLE_MODE, "SELECT toggles mode");
         assertTrue(!s.isMouseMode(), "now keys mode");
         assertTrue("keys".equals(s.mode()), "mode string keys");
@@ -200,35 +200,35 @@ public final class RuntimeTests {
 
     private static void testInputSessionKeymapAndPassthrough() {
         InputSession s = new InputSession();
-        // 1P BUTTON_A (96) -> J (38); 2P BUTTON_A (96) -> NUMPAD_1 (145)
-        s.configure("s2", "rom", null, new int[]{1, 96, 38, 2, 96, 145}, 1280, 720);
+        // 1P (player=0) BUTTON_A (96) -> J (38); 2P (player=1) BUTTON_A (96) -> NUMPAD_1 (145)
+        s.configure("s2", "rom", null, new int[]{0, 96, 38, 1, 96, 145}, 1280, 720);
         s.applyHostCommand("s2", "mode", null); // switch to keys mode
         assertTrue(!s.isMouseMode(), "switched to keys mode");
 
-        InputSession.KeyDecision p1 = s.handleKey(1, InputSession.KEY_BUTTON_A, true, 0, 1280, 720);
+        InputSession.KeyDecision p1 = s.handleKey(0, InputSession.KEY_BUTTON_A, true, 0, 1280, 720);
         assertTrue(p1.kind == InputSession.KeyDecision.Kind.DISPATCH_KEY && p1.virtualKeyboard && p1.keyCode == 38,
                 "1P A -> J");
 
-        InputSession.KeyDecision p2 = s.handleKey(2, InputSession.KEY_BUTTON_A, true, 0, 1280, 720);
+        InputSession.KeyDecision p2 = s.handleKey(1, InputSession.KEY_BUTTON_A, true, 0, 1280, 720);
         assertTrue(p2.kind == InputSession.KeyDecision.Kind.DISPATCH_KEY && p2.virtualKeyboard && p2.keyCode == 145,
                 "2P A -> NUMPAD_1");
 
         // Passthrough whitelist
-        InputSession.KeyDecision up = s.handleKey(1, InputSession.KEY_DPAD_UP, true, 0, 1280, 720);
+        InputSession.KeyDecision up = s.handleKey(0, InputSession.KEY_DPAD_UP, true, 0, 1280, 720);
         assertTrue(up.kind == InputSession.KeyDecision.Kind.DISPATCH_KEY && !up.virtualKeyboard
                 && up.keyCode == InputSession.KEY_DPAD_UP, "unmapped DPAD passes through directly");
-        InputSession.KeyDecision space = s.handleKey(1, InputSession.KEY_SPACE, true, 0, 1280, 720);
+        InputSession.KeyDecision space = s.handleKey(0, InputSession.KEY_SPACE, true, 0, 1280, 720);
         assertTrue(space.kind == InputSession.KeyDecision.Kind.DISPATCH_KEY && !space.virtualKeyboard,
                 "SPACE passes through");
 
         // Unmapped non-whitelisted key swallowed
-        assertTrue(s.handleKey(1, 99, true, 0, 1280, 720).kind == InputSession.KeyDecision.Kind.SWALLOW,
+        assertTrue(s.handleKey(0, 99, true, 0, 1280, 720).kind == InputSession.KeyDecision.Kind.SWALLOW,
                 "unmapped button X swallowed");
     }
 
     private static void testInputSessionStickAndHostCommands() {
         InputSession s = new InputSession();
-        s.configure("sess-active", "rom", null, new int[]{1, 96, 38}, 1280, 720);
+        s.configure("sess-active", "rom", null, new int[]{0, 96, 38}, 1280, 720);
 
         // Non-pad source ignored
         assertTrue(!s.updateStick(false, 1f, 0f, 0f, 0f), "non-pad ignored");
@@ -246,9 +246,9 @@ public final class RuntimeTests {
                 "stale session mode ignored");
 
         // Matching session hot-replaces and clears keymap
-        assertTrue(s.applyHostCommand("sess-active", "keymap", new int[]{1, 19, 51})
+        assertTrue(s.applyHostCommand("sess-active", "keymap", new int[]{0, 19, 51})
                 == InputSession.HostAction.KEYMAP_UPDATED, "keymap update accepted");
-        assertArrayEquals(new int[]{1, 19, 51}, s.keymapSnapshot(), "keymap replaced");
+        assertArrayEquals(new int[]{0, 19, 51}, s.keymapSnapshot(), "keymap replaced");
         assertTrue(s.applyHostCommand("sess-active", "keymap", new int[]{})
                 == InputSession.HostAction.KEYMAP_UPDATED, "empty keymap clears");
         assertTrue(s.keymapSnapshot() == null, "keymap cleared");

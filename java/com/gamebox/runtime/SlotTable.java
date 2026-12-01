@@ -113,6 +113,7 @@ final class SlotTable {
     }
 
     private int slotOf(int deviceId) {
+        if (deviceId <= 0) return -1;
         for (int i = 0; i < MAX_PLAYERS; i++) {
             if (slots[i] == deviceId) return i;
         }

@@ -105,7 +105,7 @@ public final class KeymapRouter {
         View v = INSTANCE.contentView();
         int w = v != null ? v.getWidth() : 0;
         int h = v != null ? v.getHeight() : 0;
-        int player = INSTANCE.ports.portOf(ev.getDeviceId());
+        int player = Math.max(0, INSTANCE.ports.portOf(ev.getDeviceId()) - 1);
         boolean down = ev.getAction() == KeyEvent.ACTION_DOWN;
 
         InputSession.KeyDecision decision = INSTANCE.session.handleKey(
