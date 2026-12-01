@@ -14,7 +14,7 @@
 | `test/com/gamebox/runtime/` | ✅ | 离线纯 JDK 单元测试（`RuntimeTests.java`），覆盖 `SlotTable` 与 `InputSession` 核心不变量，无需 Android SDK 或设备即可在 `<1s` 内运行。 |
 | `patch/` | ✅ | **按编号顺序执行的幂等 Python 补丁**（`01_*.py` ~ `05_*.py`）。只读写 `build/fennec/` 与 `build/smali/`，不碰根目录外的文件。 |
 | `tools/` | ✅ | 独立脚本：`java2smali.sh`（Java → smali）、`test.sh`（JVM 单测 + 补丁语法校验）、`verify.sh`（设备端回归脚本）。 |
-| `docs/`、`README.md`、`GLOSSARY.md` | ✅ | 使用说明、架构与协议文档（`docs/structure.md`、`docs/runtime-protocol.md`）及领域词汇表。 |
+| `docs/`、`README.md`、`README.zh-CN.md`、`GLOSSARY.md` | ✅ | 使用说明（中英双语）、架构与协议文档（`docs/structure.md`、`docs/runtime-protocol.md`）及领域词汇表。 |
 | `.github/workflows/` | ✅ | GitHub Actions CI 工作流（运行离线单测与补丁语法校验）。 |
 | `build/` | ❌ | 所有构建中间产物（`build/fennec/`、`build/java/`、`build/smali/`、`build/test-classes/`、`unsigned.apk`、`aligned.apk`）。可随时 `rm -rf build/`。 |
 | `out/` | ❌ | 最终可安装 APK（`out/runtime.apk` 及 `out/runtime.apk.idsig`）。 |
